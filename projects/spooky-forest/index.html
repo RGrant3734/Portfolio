@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Spooky Forest</title>
+	<style>
+		body { margin: 0; padding: 24px 16px; font-family: system-ui, sans-serif; color: #222; background: #f3f3f3; text-align: center; }
+		h1 { margin: 0 0 8px; font-size: 24px; }
+		h2 { margin: 0 0 14px; }
+		p { margin: 0 0 14px; }
+		canvas { display: block; margin: 0 auto 14px; max-width: 100%; box-sizing: border-box; background: #fff; border: 1px solid #000; }
+		button, select { font: inherit; }
+		button { padding: 8px 18px; }
+		select { margin: 0 4px 14px; vertical-align: top; }
+		/* The portfolio page shows its own title and controls */
+		.embedded h1, .embedded .controls { display: none; }
+		.embedded body { padding: 16px 0; }
+	</style>
+	<script>if (window.self !== window.top) document.documentElement.className = "embedded";</script>
+	<script id="2dVertexShader" type="notjs">
+			attribute vec4 a_position;	
+			attribute vec3 vert_color;
+			varying vec3 fragColor;
+
+			uniform vec3 transform;
+			uniform vec3 rotation;			
+			uniform vec3 worldLoc;
+			uniform vec3 worldRotation;
+			uniform float n;
+			uniform float f;
+			uniform float r;
+			uniform float t;
+
+			const int num_lights = 8;
+
+			varying vec3 fakenormal;
+			varying vec3 v_surfaceToLight[num_lights];
+			varying vec3 v_surfaceToView;
+			varying vec3 v_spot_surfaceToLight;
+			uniform vec3 spotlight_position;
+
+			uniform vec3 pointlight_position[num_lights];
+
+			vec4 MoveCamera(vec4 pos) {
+				vec3 cw = cos(worldRotation);
+				vec3 sw = sin(worldRotation);
+				mat4 translateView = mat4(
+					1.0,0.0,0.0,0.0,
+					0.0,1.0,0.0,0.0,
+					0.0,0.0,1.0,0.0,
+					-worldLoc.x,-worldLoc.y,-worldLoc.z,1.0
+				);
+				mat4 rotateView = mat4(
+					cw.y,0.0,sw.y,0.0,
+					0.0,1.0,0.0,0.0,
+					-sw.y,0.0,cw.y,0.0,
+					0.0,0.0,0.0,1.0
+				);
+				return rotateView * translateView * pos;
+			}
+
+			vec4 ApplyProjection(vec4 pos) {
+				mat4 ComplexPerspective = mat4(
+					n/r, 0.0,0.0,0.0,
+					0.0, n/t,0.0,0.0,
+					0.0,0.0,-(f+n)/(f-n),-1.0,
+					0.0,0.0,-2.0*f*n/(f-n),0.0
+				);
+				return ComplexPerspective * pos;
+			}
+
+			vec4 PositionObject(vec4 pos) {
+				mat4 translateM = mat4(
+					1.0,0.0,0.0,0.0,
+					0.0,1.0,0.0,0.0,
+					0.0,0.0,1.0,0.0,
+					transform.x,transform.y,transform.z,1.0
+				);
+				return translateM * pos;
+			}
+
+			vec4 RotateObject(vec4 pos) {
+			vec3 c = cos(rotation);
+			vec3 s = sin(rotation);
+
+			mat4 rotateX = mat4(
+				1.0, 0.0, 0.0, 0.0,
+				0.0, c.x, -s.x, 0.0,
+				0.0, s.x, c.x, 0.0,
+				0.0, 0.0, 0.0, 1.0
+			);
+			mat4 rotateY = mat4(
+				c.y, 0.0, -s.y, 0.0,
+				0.0, 1.0, 0.0, 0.0,
+				s.y, 0.0, c.y, 0.0,
+				0.0, 0.0, 0.0, 1.0
+			);
+			mat4 rotateZ = mat4(
+				c.z, -s.z, 0.0, 0.0,
+				s.z,  c.z, 0.0, 0.0,
+				0.0,  0.0, 1.0, 0.0,
+				0.0,  0.0, 0.0, 1.0
+			);
+
+			return rotateZ * rotateY * rotateX * pos;
+		}
+
+			void main() {
+				vec4 worldSpace = PositionObject(RotateObject(a_position));
+				if (length(a_position) < 5.0) {
+					fakenormal = RotateObject(a_position).xyz;
+				} else {
+					fakenormal = vec3(0.0, 1.0, 0.0);
+				}
+				v_spot_surfaceToLight = spotlight_position - worldSpace.xyz;
+
+				for (int i = 0; i < num_lights; i++) {
+					v_surfaceToLight[i] = pointlight_position[i] - worldSpace.xyz;
+				}
+				v_surfaceToView = worldLoc - worldSpace.xyz;
+		
+				fragColor = vert_color;
+		
+				vec4 cameraSpace = MoveCamera(worldSpace);
+				gl_Position = ApplyProjection(cameraSpace);
+			}
+	</script>
+	<script id="2dFragmentShader" type="notjs">
+		precision mediump float;
+
+		const int num_lights = 8;
+
+		varying vec3 fragColor;
+		varying vec3 fakenormal;
+		varying vec3 v_surfaceToLight[num_lights];
+		varying vec3 v_surfaceToView;
+		varying vec3 v_spot_surfaceToLight; 
+
+		uniform vec3 point_directions[num_lights];
+
+		void main() {
+			float ambient = 0.1;
+
+			float d_light = dot(normalize(fakenormal), normalize(vec3(20.0, 5.0, 20.0)));
+			if(d_light < 0.0){
+				d_light = 0.0;
+			}
+
+			float total_point_light = 0.0;
+			for (int i = 0; i < num_lights; i++) {
+				float p_light = dot(normalize(fakenormal), normalize(v_surfaceToLight[i]));
+				if(p_light < 0.1){
+					total_point_light += 0.0;
+				} else {
+					total_point_light += p_light*0.3;
+				}
+			}
+	
+			float spot_light = dot(normalize(v_spot_surfaceToLight),vec3(0, 10, 0));
+			float spot_light_power = 0.0;
+			if(spot_light >= 0.99){
+				spot_light_power = dot(normalize(fakenormal),normalize(v_spot_surfaceToLight));
+				if(spot_light_power < 0.99){
+					spot_light_power = 0.2;
+				}
+			}
+			vec3 finalColor = fragColor*(ambient + d_light + total_point_light + 0.5 * spot_light_power);
+			gl_FragColor = vec4(finalColor, 1.0);
+
+		}
+	</script>
+	<script src="js/webgl_interface.js"></script>
+	<script src="js/game_objects.js"></script>
+	<script src="js/main.js"></script>
+</head>
+<body>
+	<h1>Spooky Forest</h1>
+	<p class="controls"><b>W / S</b> walk &nbsp; <b>A / D</b> turn</p>
+	<canvas id="myCanvas" width="640" height="400">Your browser does not support canvas.</canvas>
+	<button onclick="location.reload()">Restart</button>
+	<script>
+		var canvas = document.getElementById("myCanvas");
+		var gl = canvas.getContext("webgl");
+		var m = new main();
+		this.space = 50;
+		window.onkeydown = main.keyD;
+		window.onkeyup = main.keyU;
+		canvas.addEventListener("click",main.mouseH);
+		m.CreateObject(1,Camera,[0,0.5,0],[0,0,0]);
+		this.numRocks = 30;
+		this.numTrees = 70;
+		this.rocks=[];
+		this.trees=[];
+
+		for(let i = 0; i < numRocks ;i++){
+			this.random = Math.floor(Math.random()*4);
+			if(this.random == 0){
+				this.rocks[i] = [Math.floor(Math.random()*this.space)+3,0,Math.floor(Math.random()*this.space)+3];
+			} else if(this.random == 1){
+				this.rocks[i] = [Math.floor(Math.random()*this.space)+3,0,-1*Math.floor(Math.random()*this.space)-3];
+			} else if(this.random == 2){
+				this.rocks[i] = [-1*Math.floor(Math.random()*this.space)-3,0,Math.floor(Math.random()*this.space)+3];
+			} else {
+				this.rocks[i] = [-1*Math.floor(Math.random()*this.space)-3,0,-1*Math.floor(Math.random()*this.space)-3];
+			}
+		}
+
+		for(let i = 0; i < numTrees ;i++){
+			this.random = Math.floor(Math.random()*4);
+			if(this.random == 0){
+				this.trees[i] = [Math.floor(Math.random()*this.space)+3,0,Math.floor(Math.random()*this.space)+3];
+			} else if(this.random == 1){
+				this.trees[i] = [Math.floor(Math.random()*this.space)+3,0,-1*Math.floor(Math.random()*this.space)-3];
+			} else if(this.random == 2){
+				this.trees[i] = [-1*Math.floor(Math.random()*this.space)-3,0,Math.floor(Math.random()*this.space)+3];
+			} else {
+				this.trees[i] = [-1*Math.floor(Math.random()*this.space)-3,0,-1*Math.floor(Math.random()*this.space)-3];
+			}
+		}
+
+		for(let i = 0; i < numRocks ;i++){
+			m.CreateObject(1,Rock,[this.rocks[i][0],this.rocks[i][1],this.rocks[i][2]],[0,0,0]);
+		}
+		for(let i = 0; i < numTrees ;i++){
+			m.CreateObject(1,Tree,[this.trees[i][0],this.trees[i][1],this.trees[i][2]],[0,0,0]);
+		}
+
+		for(let i = 0; i < 8;i++){
+			m.CreateObject(2,Torch,[m.myWEBGL.pointlight_position[i][0],m.myWEBGL.pointlight_position[i][1]-0.5,m.myWEBGL.pointlight_position[i][2]],[0,0,0]);
+		}
+		m.CreateObject(0,Moon,[70,50,100],[0,0,0]);
+		m.CreateObject(0,Ground,[0,-.5,0],[0,0,0]);
+		m.CreateObject(1,Enemy,[0,6,-15],[0,0,0]);
+		//m.CreateObject(2,Torch,[0,-.5,-2],[0,0,0]);
+		requestAnimationFrame(main.MainLoop);
+	</script>
+</body>
+</html>

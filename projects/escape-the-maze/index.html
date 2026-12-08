@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Escape the Maze</title>
+	<style>
+		body { margin: 0; padding: 24px 16px; font-family: system-ui, sans-serif; color: #222; background: #f3f3f3; text-align: center; }
+		h1 { margin: 0 0 8px; font-size: 24px; }
+		h2 { margin: 0 0 14px; }
+		p { margin: 0 0 14px; }
+		canvas { display: block; margin: 0 auto 14px; max-width: 100%; box-sizing: border-box; background: #fff; border: 1px solid #000; }
+		button, select { font: inherit; }
+		button { padding: 8px 18px; }
+		select { margin: 0 4px 14px; vertical-align: top; }
+		/* The portfolio page shows its own title and controls */
+		.embedded h1, .embedded .controls { display: none; }
+		.embedded body { padding: 16px 0; }
+	</style>
+	<script>if (window.self !== window.top) document.documentElement.className = "embedded";</script>
+	<script id="2dVertexShader" type="notjs">
+			attribute vec4 a_position;	
+			attribute vec2 texcord;
+			varying vec2 v_texcord;
+
+			uniform vec3 transform;
+			uniform vec3 rotation;		
+	
+			uniform vec3 worldLoc;
+			uniform vec3 worldRotation;
+			uniform float n;
+			uniform float f;
+			uniform float r;
+			uniform float t;
+
+			const int num_lights = 10;
+	
+			uniform bool FaceCam;
+	
+			varying vec3 fakenormal;
+			varying vec3 v_surfaceToLight[num_lights];
+			varying vec3 v_surfaceToView;
+			varying vec3 v_spot_surfaceToLight;
+			uniform vec3 spotlight_position;
+
+			uniform vec3 pointlight_position[num_lights];
+
+			vec4 MoveCamera(vec4 pos) {
+				vec3 cw = cos(worldRotation);
+				vec3 sw = sin(worldRotation);
+				mat4 translateView = mat4(
+					1.0,0.0,0.0,0.0,
+					0.0,1.0,0.0,0.0,
+					0.0,0.0,1.0,0.0,
+					-worldLoc.x,-worldLoc.y,-worldLoc.z,1.0
+				);
+				mat4 rotateView = mat4(
+					cw.y,0.0,sw.y,0.0,
+					0.0,1.0,0.0,0.0,
+					-sw.y,0.0,cw.y,0.0,
+					0.0,0.0,0.0,1.0
+				);
+				return rotateView * translateView * pos;
+			}
+
+			vec4 ApplyProjection(vec4 pos) {
+				mat4 ComplexPerspective = mat4(
+					n/r, 0.0,0.0,0.0,
+					0.0, n/t,0.0,0.0,
+					0.0,0.0,-(f+n)/(f-n),-1.0,
+					0.0,0.0,-2.0*f*n/(f-n),0.0
+				);
+				return ComplexPerspective * pos;
+			}
+
+			vec4 PositionObject(vec4 pos) {
+				mat4 translateM = mat4(
+					1.0,0.0,0.0,0.0,
+					0.0,1.0,0.0,0.0,
+					0.0,0.0,1.0,0.0,
+					transform.x,transform.y,transform.z,1.0
+				);
+				return translateM * pos;
+			}
+	
+			vec4 LookAt(vec3 F, vec3 U, vec4 pos)
+			{
+				//precision mediump float;
+				vec3 R = cross(F,U);
+				mat4 LookAt = mat4(R.x,R.y,R.z,0.0,
+									U.x,U.y,U.z,0.0,
+									F.x,F.y,F.z,0.0,
+									0.0,0.0,0.0,1.0);
+				
+				return LookAt*pos;	
+			}
+
+			vec4 RotateObject(vec4 pos) {
+			vec3 c = cos(rotation);
+			vec3 s = sin(rotation);
+
+			mat4 rotateX = mat4(
+				1.0, 0.0, 0.0, 0.0,
+				0.0, c.x, -s.x, 0.0,
+				0.0, s.x, c.x, 0.0,
+				0.0, 0.0, 0.0, 1.0
+			);
+			mat4 rotateY = mat4(
+				c.y, 0.0, -s.y, 0.0,
+				0.0, 1.0, 0.0, 0.0,
+				s.y, 0.0, c.y, 0.0,
+				0.0, 0.0, 0.0, 1.0
+			);
+			mat4 rotateZ = mat4(
+				c.z, -s.z, 0.0, 0.0,
+				s.z,  c.z, 0.0, 0.0,
+				0.0,  0.0, 1.0, 0.0,
+				0.0,  0.0, 0.0, 1.0
+			);
+
+			return rotateZ * rotateY * rotateX * pos;
+		}
+
+			void main() {
+				vec4 worldSpace = PositionObject(RotateObject(a_position));
+				if (length(a_position) < 5.0) {
+					fakenormal = RotateObject(a_position).xyz;
+				} else {
+					fakenormal = vec3(0.0, 1.0, 0.0);
+				}
+				if(FaceCam)
+				{
+					vec3 F = normalize(vec3(worldLoc.x,worldLoc.y,worldLoc.z)- transform);
+					vec3 U = vec3(0.0,1.0,0.0);
+					worldSpace = PositionObject(LookAt(F,U,a_position));
+				}
+				else
+				{
+					worldSpace = PositionObject(RotateObject(a_position));
+				}
+				v_spot_surfaceToLight = spotlight_position - worldSpace.xyz;
+				for (int i = 0; i < num_lights; i++) {
+					v_surfaceToLight[i] = pointlight_position[i] - worldSpace.xyz;
+				}
+				v_surfaceToView = worldLoc - worldSpace.xyz;
+		
+				v_texcord =texcord;
+		
+				vec4 cameraSpace = MoveCamera(worldSpace);
+				gl_Position = ApplyProjection(cameraSpace);
+			}
+	</script>
+	<script id="2dFragmentShader" type="notjs">
+		precision mediump float;
+
+		const int num_lights = 10;
+
+		varying vec3 fakenormal;
+		varying vec3 v_surfaceToLight[num_lights];
+		varying vec3 v_surfaceToView;
+		varying vec3 v_spot_surfaceToLight;
+
+		uniform sampler2D sampler;
+		varying vec2 v_texcord;
+
+		void main() {
+			float ambient = 0.1;
+
+			// Directional light (static direction)
+			float d_light = dot(normalize(fakenormal), normalize(vec3(20.0, 8.0, 20.0)));
+			d_light = max(d_light, 0.0);
+
+			// Point light loop
+			float total_point_light = 0.0;
+			for (int i = 0; i < num_lights; i++) {
+				float p_light = dot(normalize(fakenormal), normalize(v_surfaceToLight[i]));
+				if (p_light >= 0.1) {
+					total_point_light += p_light*0.2;
+				}
+			}
+
+			// Final light intensity
+			float lighting = ambient + d_light + total_point_light;
+
+			// Sample texture
+			vec4 texColor = texture2D(sampler, v_texcord);
+
+			// If transparent, discard
+			if (texColor.a < 1.0) {
+				discard;
+			}
+
+			// Final color is texture modulated by lighting
+			gl_FragColor = vec4(texColor.rgb * lighting, 1);
+		}
+	</script>
+	<script src="js/sprites.js"></script>
+	<script src="js/webgl_interface.js"></script>
+	<script src="js/game_objects.js"></script>
+	<script src="js/main.js"></script>
+	<script src="js/map.js"></script>
+</head>
+<body>
+	<h1>Escape the Maze</h1>
+	<p class="controls"><b>W / A / S / D</b> move &nbsp; <b>O / P</b> turn &nbsp; <b>Space</b> shoot</p>
+	<canvas id="myCanvas" width="640" height="400">Your browser does not support canvas.</canvas>
+	<h2 id="gameOverText" style="display: none; color: #c00;">GAME OVER</h2>
+	<h2 id="winText" style="display: none; color: green;">YOU WIN</h2>
+	<button onclick="location.reload()">Restart</button>
+	<script>
+		var canvas = document.getElementById("myCanvas");
+		var gl = canvas.getContext("webgl");
+		var m = new main();
+		window.onkeydown = main.keyD;
+		window.onkeyup = main.keyU;
+		canvas.addEventListener("click",main.mouseH);
+		m.CreateObject(1,Camera,[0,0.5,0],[0,0,0]);
+		m.CreateObject(0,Ground,[0,-.5,0],[0,0,0]);
+		m.CreateObject(1,Goal,[4.7,0,-53],[0,0,0]);
+
+		for(let i = 0; i < 28;i++){
+			m.CreateObject(1,Wall,[2*i-2,0,2],[0,0,0]);
+			m.CreateObject(1,Wall,[-4,0,-2*i],[0,0,0]);
+			m.CreateObject(1,Wall,[2*i-2,0,-56],[0,0,0]);
+			m.CreateObject(1,Wall,[54,0,-2*i],[0,0,0]);
+			for(let j = 0; j < 28;j++){
+				if(map1[i][j] == 1){
+					m.CreateObject(1,Wall,[i*2-2,0,-j*2],[0,0,0]);
+				}
+			}
+		}
+		m.CreateObject(1,Enemy1,[8,0.5,-36],[0,0,0]);
+		m.CreateObject(1,Enemy2,[0,0.5,-50],[0,0,0]);
+		m.CreateObject(1,Enemy3,[48,0.5,-29],[0,0,0]);
+		m.CreateObject(1,Enemy1,[6.25,0.5,-45.25],[0,0,0]);
+		m.CreateObject(1,Enemy2,[40,0.5,-43.75],[0,0,0]);
+		m.CreateObject(1,Enemy3,[27.75,0.5,-51.75],[0,0,0]);
+		m.CreateObject(1,Enemy1,[27.75,0.5,-44],[0,0,0]);
+		m.CreateObject(1,Enemy2,[45,0.5,-47.75],[0,0,0]);
+		m.CreateObject(1,Enemy3,[44.25,0.5,-1],[0,0,0]);
+		m.CreateObject(1,Enemy1,[24.25,0.5,-34],[0,0,0]);
+		m.CreateObject(1,Enemy2,[38.5,0.5,-9.75],[0,0,0]);
+		m.CreateObject(1,Enemy3,[44.5,0.5,-17.5],[0,0,0]);
+
+		m.CreateObject(0,Torch,[-2.7,0,-17.5],[0,0,0]);
+		m.CreateObject(0,Torch,[33.7,0,0.7],[0,0,0]);
+		m.CreateObject(0,Torch,[28.5,0,-14],[0,0,0]);
+		m.CreateObject(0,Torch,[40,0,-17],[0,0,0]);
+		m.CreateObject(0,Torch,[52,0,-8],[0,0,0]);
+		m.CreateObject(0,Torch,[50,0,-30],[0,0,0]);
+		m.CreateObject(0,Torch,[37,0,-54],[0,0,0]);
+		m.CreateObject(0,Torch,[16,0,-41],[0,0,0]);
+		m.CreateObject(0,Torch,[-2,0,-47],[0,0,0]);
+		m.CreateObject(0,Torch,[7,0,-32],[0,0,0]);
+		requestAnimationFrame(main.MainLoop);
+	</script>
+</body>
+</html>

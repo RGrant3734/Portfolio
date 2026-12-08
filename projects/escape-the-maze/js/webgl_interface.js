@@ -1,0 +1,95 @@
+class WebGL_Interface
+{
+	constructor()
+	{
+		this.vertexShaderSource = document.getElementById("2dVertexShader").text;
+		this.fragmentShaderSource = document.getElementById("2dFragmentShader").text;
+		this.vertexShader = this.createShader(gl.VERTEX_SHADER, this.vertexShaderSource);
+		this.fragmentShader = this.createShader(gl.FRAGMENT_SHADER, this.fragmentShaderSource);
+		
+		this.program = this.createProgram(this.vertexShader,this.fragmentShader);
+		
+		gl.viewport(0,0, gl.canvas.width, gl.canvas.height);
+		
+		gl.clearColor(0,0,0,1);
+		gl.clear(gl.COLOR_BUFFER_BIT);		
+	
+		gl.enable(gl.DEPTH_TEST);
+		
+		gl.useProgram(this.program);
+		this.space = 30;
+		this.pointlight_position = [
+			[-2.7,0,-17.5],
+			[33.7,0,0.7],
+			[28.5,0,-14],
+			[40,0,-17],
+			[52,0,-8],
+			[50,0,-30],
+			[37,0,-54],
+			[16,0,-41],
+			[-2,0,-47],
+			[7,0,-32]
+		];
+		const point_directions = [
+		  [0.0, 1.0, 0.0], 
+		  [0.0, 1.0, 0.0],
+		  [0.0, 1.0, 0.0],
+		  [0.0, 1.0, 0.0],
+		  [0.0, 1.0, 0.0],
+		  [0.0, 1.0, 0.0], 
+		  [0.0, 1.0, 0.0],
+		  [0.0, 1.0, 0.0],
+		  [0.0, 1.0, 0.0],
+		  [0.0, 1.0, 0.0]
+		];
+		gl.uniform3fv(gl.getUniformLocation(this.program, "pointlight_position[0]"), this.pointlight_position.flat());
+		gl.uniform3fv(gl.getUniformLocation(this.program, "spot_directions[0]"), point_directions.flat());
+
+		
+		var camLoc  = gl.getUniformLocation(this.program,'worldLoc');
+		gl.uniform3fv(camLoc,new Float32Array([0,0,0]));
+		var worldLoc = gl.getUniformLocation(this.program,'worldRotation');
+		gl.uniform3fv(worldLoc,new Float32Array([0,0,0]));
+		
+		var tempLoc = gl.getUniformLocation(this.program,'n');
+		gl.uniform1f(tempLoc,.1);
+		tempLoc = gl.getUniformLocation(this.program,'f');
+		gl.uniform1f(tempLoc,500);
+		tempLoc = gl.getUniformLocation(this.program,'r');
+		gl.uniform1f(tempLoc,.1);
+		tempLoc = gl.getUniformLocation(this.program,'t');
+		gl.uniform1f(tempLoc,.06);
+
+		
+	}
+	
+	createShader(type,source)
+	{
+		var shader = gl.createShader(type);
+		gl.shaderSource(shader,source);
+		gl.compileShader(shader);
+		var success = gl.getShaderParameter(shader,gl.COMPILE_STATUS);
+		if(success)
+		{
+			return shader;
+		}
+		console.error(gl.getShaderInfoLog(shader));
+		gl.deleteShader(shader);
+	}
+	
+	createProgram(vs,fs)
+	{
+		var program = gl.createProgram();
+		gl.attachShader(program,vs);
+		gl.attachShader(program,fs);
+		gl.linkProgram(program);
+		var succsess = gl.getProgramParameter(program,gl.LINK_STATUS);
+		if(succsess)
+		{
+			return program;
+		}
+		console.error(gl.getProgramInfoLog(program));
+		gl.deleteProgram(program);	
+	}
+
+}

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>WebGL Paint</title>
+	<style>
+		body { margin: 0; padding: 24px 16px; font-family: system-ui, sans-serif; color: #222; background: #f3f3f3; text-align: center; }
+		h1 { margin: 0 0 8px; font-size: 24px; }
+		h2 { margin: 0 0 14px; }
+		p { margin: 0 0 14px; }
+		canvas { display: block; margin: 0 auto 14px; max-width: 100%; box-sizing: border-box; background: #fff; border: 1px solid #000; }
+		button, select { font: inherit; }
+		button { padding: 8px 18px; }
+		select { margin: 0 4px 14px; vertical-align: top; }
+		/* The portfolio page shows its own title and controls */
+		.embedded h1, .embedded .controls { display: none; }
+		.embedded body { padding: 16px 0; }
+	</style>
+	<script>if (window.self !== window.top) document.documentElement.className = "embedded";</script>
+	<script id="2dVertexShader" type="notjs">
+		// VS from class
+		attribute vec4 a_position;	
+		attribute vec3 a_color;
+		varying vec3 fragColor;
+		void main()
+		{
+			fragColor = a_color;
+			gl_Position=a_position;
+		}
+	</script>
+	<script id="2dFragmentShader" type="notjs">
+		// FS from class
+		precision mediump float;
+		varying vec3 fragColor;
+		void main()
+		{
+			gl_FragColor = vec4(fragColor,1);
+		}
+	</script>
+	<script src="js/paint.js"></script>
+</head>
+<body>
+	<h1>WebGL Paint</h1>
+	<p class="controls">Pick a shape, color and style, then <b>click</b> on the canvas to place points</p>
+	<canvas id="myCanvas" width="400" height="400">Your browser does not support canvas.</canvas>
+	<select autocomplete="off" id="myShape" aria-label="Shape" size="5">
+		<option value="Box">Box</option>
+		<option value="Line">Line</option>
+		<option value="Circle">Circle</option>
+		<option value="Triangle" selected>Triangle</option>
+		<option value="Polygon">N-Polygon</option>
+	</select>
+	<select autocomplete="off" id="myColor" aria-label="Color" size="5">
+		<option value="R" selected>Red</option>
+		<option value="B">Blue</option>
+		<option value="G">Green</option>
+		<option value="Bl">Black</option>
+		<option value="W">White</option>
+	</select>
+	<select autocomplete="off" id="myDesign" aria-label="Style" size="2">
+		<option value="Fill">Fill</option>
+		<option value="Outline" selected>Outline</option>
+	</select>
+	<p>Line and N-Polygon: press Space, then click to place the last point</p>
+	<button onclick="m.clear()">Clear</button>
+	<script>
+		var canvas = document.getElementById("myCanvas");
+		var gl = canvas.getContext("webgl");
+
+		var m = new main();
+
+		window.onkeydown = main.keyD;
+		canvas.addEventListener("click",main.mouseH);
+		canvas.addEventListener("mousemove", main.mouseM);
+		var myShape = document.getElementById("myShape");
+		myShape.addEventListener("change", main.menuH);
+		var myColor = document.getElementById("myColor");
+		myColor.addEventListener("change", main.menuH);
+		var myDesign = document.getElementById("myDesign");
+		myDesign.addEventListener("change", main.menuH);
+		// Start with the options selected in the menus
+		myShape = myShape.value;
+		myColor = myColor.value;
+		myDesign = myDesign.value;
+	</script>
+</body>
+</html>

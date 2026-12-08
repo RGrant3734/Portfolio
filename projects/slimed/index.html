@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Slimed</title>
+	<style>
+		body { margin: 0; padding: 24px 16px; font-family: system-ui, sans-serif; color: #222; background: #f3f3f3; text-align: center; }
+		h1 { margin: 0 0 8px; font-size: 24px; }
+		h2 { margin: 0 0 14px; }
+		p { margin: 0 0 14px; }
+		canvas { display: block; margin: 0 auto 14px; max-width: 100%; box-sizing: border-box; background: #fff; border: 1px solid #000; }
+		button, select { font: inherit; }
+		button { padding: 8px 18px; }
+		select { margin: 0 4px 14px; vertical-align: top; }
+		/* The portfolio page shows its own title and controls */
+		.embedded h1, .embedded .controls { display: none; }
+		.embedded body { padding: 16px 0; }
+	</style>
+	<script>if (window.self !== window.top) document.documentElement.className = "embedded";</script>
+	<script src="js/images.js"></script>
+	<script src="js/slimed.js"></script>
+</head>
+<body>
+	<h1>Slimed</h1>
+	<p class="controls">You are the slime. <b>W / A / S / D</b> to move. Walk into an enemy to attack, or into a potion to heal.</p>
+	<canvas id="myCanvas" width="962" height="514">Your browser does not support canvas.</canvas>
+	<button onclick="location.reload()">Restart</button>
+	<script>
+		var myMain = new Main();
+
+		// When a key is pressed the game will activate
+		window.onkeydown = function (event) {
+			if (!myMain.ready || myMain.over || event.ctrlKey || event.metaKey || event.altKey || !"wasd".includes(event.key.toLowerCase())) {
+				return;
+			}
+	
+			Creature.player.movePlayer(event.key);
+			// Make all enemies move
+			for (let k in Creature) {
+				if (k != "player"){
+					// Defeated enemies are removed before they can act
+					if(Creature[k].enemyCharacter.currHP <= 0){
+						myMain.grid[Math.floor(Creature[k].enemyCharacter.X / 64)][Math.floor(Creature[k].enemyCharacter.Y / 64)] = 0;
+						delete Creature[k];
+					} else {
+						Creature[k].move(k);
+					}
+				}
+			}
+			myMain.render();
+	
+			if(Creature.player.playerCharacter.currHP <= 0){
+				// You Lose
+				myMain.showEnd("GAME OVER", "#ff5a4d");
+			} else if(Object.keys(Creature).length == 1){
+				// You Win
+				myMain.showEnd("YOU WIN", "#ffd94d");
+			}
+		};
+	</script>
+</body>
+</html>

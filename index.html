@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game and graphics projects</title>
+<meta name="description" content="Game and graphics projects you can play or watch in the browser.">
+<style>
+	:root { --ink: #16181d; --soft: #565b66; --line: #cfd2d8; --blue: #0000e0; }
+	* { box-sizing: border-box; }
+	body { margin: 0; color: var(--ink); background: #fff; font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+	/* Same wall tile as the arena game */
+	body::before { content: ""; display: block; height: 20px; background: conic-gradient(from 45deg, #999 25%, #ccc 0 50%, #999 0 75%, #ccc 0) 0 0 / 20px 20px; }
+	.wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px 64px; }
+	h1 { margin: 0; font-size: clamp(30px, 5vw, 46px); line-height: 1.1; letter-spacing: -.025em; }
+	header p { margin: 12px 0 0; max-width: 60ch; color: var(--soft); }
+	a { color: var(--blue); text-underline-offset: 3px; }
+	.links { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 14px; }
+	main { display: grid; align-items: start; grid-template-columns: 250px minmax(0, 1fr); gap: 40px; margin-top: 28px; }
+	#tabs { display: flex; flex-wrap: wrap; gap: 0 30px; margin-top: 32px; border-bottom: 1px solid var(--ink); }
+	#tabs a { padding: 10px 0 8px; border-bottom: 5px solid transparent; color: var(--soft); font-size: 19px; font-weight: 600; text-decoration: none; }
+	#tabs a:hover { color: var(--ink); }
+	#tabs a[aria-current] { color: var(--ink); border-color: var(--blue); }
+	#list a { display: block; padding: 12px 14px; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+	#list a:last-child { border-bottom: 1px solid var(--line); }
+	#list a:hover { background: #f3f3f3; }
+	#list a[aria-current] { background: var(--ink); color: #fff; }
+	#list b, #list span { display: block; }
+	#list span { font-size: 14px; opacity: .78; }
+	#stage { position: relative; display: grid; place-items: center; background: #f3f3f3; border: 1px solid var(--ink); overflow: hidden; }
+	#stage img { display: block; max-width: 100%; max-height: 100%; }
+	#stage iframe { width: 100%; height: 100%; border: 0; }
+	#stage.media { aspect-ratio: 16 / 9; background: var(--ink); }
+	#stage.media > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+	#stage.media img { width: 100%; height: 100%; object-fit: contain; }
+	#stage.media .play { inset: auto; width: auto; height: auto; }
+	.play { position: absolute; padding: 14px 30px; font: inherit; font-size: 19px; font-weight: 600; line-height: 1.2; color: #fff; background: var(--blue); border: 0; cursor: pointer; }
+	.play:hover { background: var(--ink); outline: 2px solid #fff; }
+	#thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+	#thumbs:empty { display: none; }
+	#thumbs button { width: 112px; height: 63px; padding: 0; font: inherit; font-size: 14px; color: #fff; background: var(--ink) center / cover; border: 0; cursor: pointer; }
+	#thumbs button span { padding: 2px 7px; background: var(--ink); }
+	#thumbs button[aria-pressed="true"] { outline: 3px solid var(--blue); outline-offset: 1px; }
+	:focus-visible { outline: 3px solid #ff00cc; outline-offset: 3px; }
+	h2 { margin: 24px 0 8px; font-size: 26px; line-height: 1.2; letter-spacing: -.015em; }
+	section p { margin: 0 0 10px; max-width: 66ch; }
+	#points { margin: 0 0 14px; padding-left: 20px; max-width: 66ch; }
+	#points li { margin-bottom: 4px; }
+	#points:empty { display: none; }
+	#empty { margin: 28px 0 0; color: var(--soft); }
+	.touch { display: none; }
+	[hidden] { display: none !important; }
+	@media (max-width: 760px) {
+		.wrap { padding: 28px 16px 48px; }
+		main { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 24px; }
+	}
+	/* Phones have no keyboard, so show only the preview unless the project works by touch */
+	@media (hover: none) and (pointer: coarse), (max-width: 600px) {
+		.keyboard .play { display: none; }
+		.keyboard #stage { height: auto !important; }
+		.keyboard .touch { display: block; color: var(--soft); }
+	}
+</style>
+</head>
+<body>
+<div class="wrap">
+	<header>
+		<h1 id="name"></h1>
+		<p id="intro"></p>
+		<div class="links" id="links"></div>
+	</header>
+	<nav id="tabs" aria-label="Sections"></nav>
+	<p id="empty" hidden></p>
+	<main id="content">
+		<nav id="list" aria-label="Projects"></nav>
+		<section id="project">
+			<div id="stage"></div>
+			<div id="thumbs"></div>
+			<h2 id="title"></h2>
+			<p id="about"></p>
+			<ul id="points"></ul>
+			<p id="controls"></p>
+			<p class="touch">This one needs a keyboard and mouse, so open this page on a computer to play.</p>
+			<div class="links" id="projectLinks"></div>
+		</section>
+	</main>
+</div>
+<script src="projects.js"></script>
+<script>
+	const $ = id => document.getElementById(id);
+	// On yourname.github.io the GitHub links work themselves out
+	const host = location.hostname;
+	const user = host.endsWith(".github.io") ? host.split(".")[0] : "";
+	const isLocal = location.protocol === "file:";
+
+	function make(tag, props, ...children) {
+		const el = Object.assign(document.createElement(tag), props);
+		el.append(...children);
+		return el;
+	}
+	function addLink(parent, text, href) {
+		parent.append(make("a", { textContent: text, href }));
+	}
+	// "Computer Graphics" becomes "computer-graphics" for use in links
+	function slug(text) {
+		return text.toLowerCase().replace(/\+/g, "p").replace(/#/g, "sharp").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+	}
+	function youtubeId(url) {
+		const match = url.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);
+		return match ? match[1] : "";
+	}
+
+	// Everything a project can show in the big box: the game itself, then videos, then images
+	function mediaFor(p) {
+		const path = "projects/" + p.folder + "/";
+		const full = file => /^https?:/.test(file) ? file : path + file;
+		const media = [];
+		if (p.preview) media.push({ type: "game", label: "Play", thumb: full(p.preview), src: path + "index.html" });
+		for (const video of p.videos || []) {
+			const id = youtubeId(video);
+			if (id) media.push({ type: "youtube", label: "Video", thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, id, src: video });
+			else media.push({ type: "video", label: "Video", src: full(video) });
+		}
+		for (const image of p.images || []) media.push({ type: "image", label: "", thumb: full(image), src: full(image) });
+		return media;
+	}
+
+	function showMedia(p, item) {
+		const stage = $("stage");
+		const isGame = item.type === "game";
+		stage.className = isGame ? "" : "media";
+		stage.style.height = isGame ? (p.height || 600) + "px" : "";
+		$("project").className = isGame && !p.touch ? "keyboard" : "";
+
+		if (item.type === "image") {
+			const link = make("a", { href: item.src, target: "_blank", title: "Open full size" }, make("img", { src: item.src, alt: "Screenshot of " + p.title }));
+			stage.replaceChildren(link);
+		} else if (item.type === "video") {
+			stage.replaceChildren(make("video", { src: item.src, controls: true, preload: "metadata" }));
+		} else {
+			const play = make("button", { className: "play", textContent: isGame ? "Play" : "Watch" });
+			play.onclick = () => {
+				// YouTube refuses to play inside a page opened from your own computer
+				if (!isGame && isLocal) {
+					window.open(item.src);
+					return;
+				}
+				const frame = make("iframe", { title: p.title, allow: "autoplay; fullscreen; encrypted-media; picture-in-picture; gamepad", allowFullscreen: true });
+				frame.referrerPolicy = "strict-origin-when-cross-origin";
+				frame.src = isGame ? item.src : `https://www.youtube-nocookie.com/embed/${item.id}?autoplay=1&rel=0`;
+				frame.onload = () => frame.focus();	// so the keys work straight away
+				stage.replaceChildren(frame);
+			};
+			stage.replaceChildren(make("img", { src: item.thumb, alt: "Preview of " + p.title }), play);
+		}
+	}
+
+	function showProject(p) {
+		$("title").textContent = p.title;
+		$("about").textContent = p.about || "";
+		$("points").replaceChildren(...(p.points || []).map(text => make("li", { textContent: text })));
+		$("controls").textContent = p.controls ? "Controls: " + p.controls : "";
+
+		const media = mediaFor(p);
+		const buttons = media.map((item, i) => {
+			const button = make("button", {}, ...(item.label ? [make("span", { textContent: item.label })] : []));
+			button.setAttribute("aria-label", (item.label || "Image") + " " + (i + 1));
+			if (item.thumb) button.style.backgroundImage = `url("${item.thumb}")`;
+			button.onclick = () => select(i);
+			return button;
+		});
+		function select(i) {
+			buttons.forEach((b, j) => b.setAttribute("aria-pressed", i === j));
+			showMedia(p, media[i]);
+		}
+		$("thumbs").replaceChildren(...(media.length > 1 ? buttons : []));
+		$("stage").hidden = media.length === 0;
+		$("project").className = "";
+		$("stage").replaceChildren();
+		if (media.length) select(0);
+
+		const links = { ...p.links };
+		$("projectLinks").replaceChildren();
+		if (p.preview) {
+			addLink($("projectLinks"), "Open full page", "projects/" + p.folder + "/index.html");
+			if (user && !links["View the code"]) links["View the code"] = `https://github.com/${user}/${host}/tree/main/projects/${p.folder}`;
+		}
+		for (const text in links) addLink($("projectLinks"), text, links[text]);
+	}
+
+	// The address ends in #section or #project, so both can be linked to directly
+	function show() {
+		const id = decodeURIComponent(location.hash.slice(1));
+		const section = sections.find(s => s.id === id || s.projects.some(p => p.folder === id)) || sections[0];
+		const project = section.projects.find(p => p.folder === id) || section.projects[0];
+
+		$("tabs").replaceChildren(...sections.map(s => {
+			const a = make("a", { href: "#" + s.id, textContent: s.section });
+			if (s === section) a.setAttribute("aria-current", "true");
+			return a;
+		}));
+		$("list").replaceChildren(...section.projects.map(p => {
+			const a = make("a", { href: "#" + p.folder }, make("b", { textContent: p.title }), make("span", { textContent: p.tech || "" }));
+			if (p === project) a.setAttribute("aria-current", "true");
+			return a;
+		}));
+		$("content").hidden = !project;
+		$("empty").hidden = !!project;
+		if (project) {
+			showProject(project);
+		} else {
+			$("stage").replaceChildren();
+			$("empty").textContent = `No ${section.section} projects yet. Add one in projects.js. Only you can see this tab: it stays hidden on the live site until it has a project.`;
+		}
+	}
+
+	let sections = [];
+	if (typeof SECTIONS === "undefined") {
+		$("name").textContent = "projects.js has a typo";
+		$("intro").textContent = "Look for a missing comma, quote or bracket near your last change.";
+		$("content").hidden = true;
+	} else {
+		$("name").textContent = ME.name || "Game and graphics projects";
+		if (ME.name) document.title = ME.name + " | Game and graphics projects";
+		$("intro").textContent = ME.intro || "Pick a project to play or watch it right here. Nothing to install.";
+		if (ME.resume) addLink($("links"), "Resume", ME.resume);
+		if (user) addLink($("links"), "GitHub", "https://github.com/" + user);
+		if (ME.linkedin) addLink($("links"), "LinkedIn", ME.linkedin);
+		if (ME.email) addLink($("links"), ME.email, "mailto:" + ME.email);
+
+		sections = SECTIONS.filter(s => s.projects.length || isLocal);
+		for (const s of sections) {
+			s.id = slug(s.section);
+			for (const p of s.projects) p.folder = p.folder || slug(p.title);
+		}
+		window.addEventListener("hashchange", show);
+		show();
+	}
+</script>
+</body>
+</html>
